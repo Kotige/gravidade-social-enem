@@ -36,15 +36,15 @@ dos dados.
 
 ## Andamento
 
-| Etapa | Descrição                                    | Status                               |
-| ----- | -------------------------------------------- | ------------------------------------ |
-| 1     | Aquisição, harmonização e ingestão dos dados | ✅ Concluída                         |
-| 2     | Limpeza e modelagem em SQL (DuckDB)          | ✅ Concluída                         |
-| 3     | Análise exploratória                         | 🔄 Em andamento (Q1 e Q2 concluídas) |
-| 4     | Modelagem estatística                        | ⏳ Planejada                         |
-| 5     | Raio-X das questões e TRI                    | ⏳ Planejada                         |
-| 6     | App interativo (React + Tailwind)            | ⏳ Planejada                         |
-| 7     | Relatório e texto de divulgação              | ⏳ Planejada                         |
+| Etapa | Descrição                                    | Status          |
+| ----- | -------------------------------------------- | --------------- |
+| 1     | Aquisição, harmonização e ingestão dos dados | ✅ Concluída    |
+| 2     | Limpeza e modelagem em SQL (DuckDB)          | ✅ Concluída    |
+| 3     | Análise exploratória                         | ✅ Concluída    |
+| 4     | Modelagem estatística                        | 🔄 Em andamento |
+| 5     | Raio-X das questões e TRI                    | ⏳ Planejada    |
+| 6     | App interativo (React + Tailwind)            | ⏳ Planejada    |
+| 7     | Relatório e texto de divulgação              | ⏳ Planejada    |
 
 ## Destaques técnicos
 
@@ -127,8 +127,6 @@ Notebooks de análise (notebooks/) e, depois, o app (app/)
 
 ## Como reproduzir
 
-<!-- Confira se os comandos abaixo correspondem ao estado atual do repositório. -->
-
 1. Crie o ambiente e instale as dependências:
 
    ```bash
@@ -165,15 +163,15 @@ Notebooks de análise (notebooks/) e, depois, o app (app/)
 
 ## Primeiros resultados
 
-### Rede de ensino, renda per capita e escolaridade dos pais (Q1)
+### Rede, renda, escolaridade e ocupação dos pais (Q1)
 
 A primeira pergunta (Q1) mede o tamanho da diferença nas notas de Ciências da
-Natureza entre redes de ensino, faixas de renda per capita e níveis de
-escolaridade dos pais.
-
-![Média em Ciências da Natureza por rede de ensino — MG, 2020–2025](reports/figures/q1_media_cn_por_rede.png)
+Natureza entre redes de ensino, faixas de renda per capita, níveis de
+escolaridade dos pais e grupos de ocupação dos pais.
 
 **Por rede de ensino** ([notebook](notebooks/01a_q1_tamanho_da_diferenca.ipynb)):
+
+![Média em Ciências da Natureza por rede de ensino — MG, 2020–2025](reports/figures/q1_media_cn_por_rede.png)
 
 - A rede estadual/municipal fica bem abaixo das redes federal e privada em
   todos os anos, com diferenças de 60 a 93 pontos, cerca de um
@@ -181,9 +179,9 @@ escolaridade dos pais.
 - A presença na prova também é desigual: em 2021, 69% dos inscritos da rede
   estadual/municipal tiveram nota, contra 92% na federal e 95% na privada.
 
-![Média em Ciências da Natureza por renda per capita — MG, 2020–2023](reports/figures/q1_media_cn_por_renda.png)
-
 **Por renda e escolaridade dos pais** ([notebook](notebooks/01b_q1_renda_e_escolaridade.ipynb)):
+
+![Média em Ciências da Natureza por renda per capita — MG, 2020–2023](reports/figures/q1_media_cn_por_renda.png)
 
 - A diferença por renda é grande e gradual: a média sobe cerca de 30 pontos a
   cada faixa de renda per capita, e as faixas extremas ficam de 80 a 104
@@ -194,17 +192,44 @@ escolaridade dos pais.
 - Medidos na mesma escala (_d_ de Cohen), os três fatores mostram diferenças
   grandes, sempre na mesma ordem: renda, rede e escolaridade dos pais.
 
+**Por ocupação dos pais** ([notebook](notebooks/01c_q1_ocupacao_pais.ipynb)):
+
+![Média em Ciências da Natureza por ocupação dos pais — MG, 2020–2023](reports/figures/q1_media_cn_por_ocupacao_pais.png)
+
+- As médias formam dois blocos: alunos com pais nos grupos de ocupação D
+  (professores, técnicos, pequenos comerciantes e autônomos, entre outros) e E
+  (profissões de nível superior) ficam bem acima dos demais grupos.
+- Entre os grupos extremos, a distância é de 74 a 103 pontos (_d_ de 1,06 a
+  1,40), mas esses grupos reúnem uma parte pequena dos alunos.
+- Boa parte dessa informação se sobrepõe à escolaridade dos pais: 93% dos
+  alunos com mãe no grupo E têm pelo menos um dos pais com superior completo.
+
 Essas diferenças descrevem os grupos, e não o efeito de cada fator: renda,
-escolaridade dos pais e rede de ensino estão ligadas entre si. Separar esses
-fatores é o objetivo das próximas etapas.
+escolaridade e ocupação dos pais e rede de ensino estão ligadas entre si.
+Separar esses fatores é o objetivo das próximas etapas.
 
 ### Municípios (Q2)
 
-- **A variação entre municípios é real.** No gráfico de funil, entre 24% e 36% dos municípios com pelo menos 10 alunos ficam fora da faixa esperada pelo acaso (contra ~0,3%), quase todos abaixo da média de MG, e esses desvios se repetem de 2023 para 2025.
-- **Tamanho e região importam.** Municípios maiores têm médias maiores (de 39 a 66 pontos entre os menores e os maiores). As médias mais baixas se concentram no Norte de Minas e nos vales do Jequitinhonha e do Mucuri.
-- **Juiz de Fora** fica cerca de 20 pontos acima da média de MG em todos os anos, mas só 5 a 9 pontos acima das cidades do mesmo porte.
+A segunda pergunta (Q2) descreve como a nota média de Ciências da Natureza
+varia entre os municípios mineiros, com destaque para Juiz de Fora
+([notebook](notebooks/02_q2_municipios.ipynb)).
 
-![Média em CN por município, MG 2024 e 2025](reports/figures/q2_mapa_municipios_2024_2025.png)
+![Média em Ciências da Natureza por município — MG, 2024 e 2025](reports/figures/q2_mapa_municipios_2024_2025.png)
+
+- **A variação entre municípios é real.** No gráfico de funil, entre 24% e 36%
+  dos municípios com pelo menos 10 alunos ficam fora da faixa esperada pelo
+  acaso (contra ~0,3%), quase todos abaixo da média de MG, e esses desvios se
+  repetem de 2023 para 2025.
+- **A nota acompanha o tamanho e a região.** Municípios maiores têm médias
+  maiores (de 39 a 66 pontos entre os menores e os maiores). As médias mais
+  baixas se concentram no Norte de Minas e nos vales do Jequitinhonha e do
+  Mucuri.
+- **Juiz de Fora** fica cerca de 20 pontos acima da média de MG em todos os
+  anos, mas só 5 a 9 pontos acima das cidades do mesmo porte.
+
+Como na Q1, são associações: tamanho e região se misturam com o perfil dos
+alunos. Saber se um município está acima ou abaixo do esperado para esse
+perfil é uma pergunta da etapa de modelagem.
 
 ## Próximos passos
 
