@@ -62,7 +62,7 @@ dos dados.
   falhar.
 - **Decisões documentadas:** cada escolha metodológica tem contexto,
   alternativas e consequências registradas
-  ([`docs/decisoes.md`](docs/decisoes.md), decisões D001 a D008).
+  ([`docs/decisoes.md`](docs/decisoes.md), decisões D001 a D011).
 - **Investigação de qualidade dos dados:** problemas encontrados nos
   microdados foram investigados antes de qualquer análise
   ([`notebooks/00_pendencias.ipynb`](notebooks/00_pendencias.ipynb)).
