@@ -60,11 +60,13 @@ import numpy as np
 import pandas as pd
 from matplotlib import font_manager
 from matplotlib.ticker import (
+    FixedLocator,
     Formatter,
     FuncFormatter,
     LogLocator,
     MaxNLocator,
     NullFormatter,
+    NullLocator,
 )
 from matplotlib.transforms import Bbox
 
@@ -790,6 +792,167 @@ def _rotulos_finais(ax, finais: list) -> None:
             color=CORES["texto"],
             annotation_clip=False,
         )
+
+
+# ---------------------------------------------------------------------------
+# Curves (continuous x)
+# ---------------------------------------------------------------------------
+
+
+def _formatador_fracao(v, _pos=None) -> str:
+    """Real values on a log axis: 1/4, 1/2, 1, 2, 4, 8 (no 2^n)."""
+    if v <= 0:
+        return ""
+    if v < 1:
+        inverso = 1 / v
+        if math.isclose(inverso, round(inverso), rel_tol=1e-9):
+            return f"1/{formatar_numero(round(inverso))}"
+    elif math.isclose(v, round(v), rel_tol=1e-9):
+        return formatar_numero(round(v))
+    casas = max(2, -math.floor(math.log10(v) + 1e-9) + 1)
+    return formatar_numero(v, casas).rstrip("0").rstrip(",")
+
+
+def curva(
+    df: pd.DataFrame,
+    x: str,
+    y: str,
+    grupo: str | None = None,
+    *,
+    erro: str | None = None,
+    estilo_erro: str = "barras",
+    escala_x: str = "linear",
+    base_log: float = 2,
+    rotulos_x: Sequence[float] | None = None,
+    marcadores: bool = True,
+    ordem: Sequence | None = None,
+    rotulos: Mapping | None = None,
+    cores: Mapping | Sequence | None = None,
+    sequencial: bool = False,
+    destaque=None,
+    rotulo_direto: bool = True,
+    legenda: bool = False,
+    titulo: str | None = None,
+    subtitulo: str | None = None,
+    rotulo_x: str | None = None,
+    rotulo_y: str | None = None,
+    nota: str | None = None,
+    ax=None,
+    figsize: tuple[float, float] | None = None,
+):
+    """Lines of `y` over a continuous numeric `x`, one per group.
+
+    erro: column with the half-width of the error interval around `y`
+        (e.g. 2 standard errors), already computed by the caller.
+    estilo_erro: "barras" (one thin vertical bar per point) or "faixa"
+        (shaded band along the line).
+    escala_x: "linear" or "log". With "log" the axis uses base `base_log`
+        and the ticks show real values: 1/4, 1/2, 1, 2, 4 for base 2 (base
+        10 keeps plain decimals: 0,1, 1, 10). All x values must be > 0.
+    rotulos_x: x values that get a tick and a label (any scale); by
+        default the ticks are chosen automatically (powers of `base_log`
+        on a log axis).
+    rotulo_direto: write the group label at the end of each line (applies
+        to up to 4 groups).
+    legenda: show the legend (>= 2 groups); its samples use each line's
+        color, line style and marker.
+    destaque: one group drawn in ochre; the others turn neutral gray.
+    Expects one row per (x, grupo); rows are sorted by x. Returns (fig, ax).
+    """
+    if escala_x not in {"linear", "log"}:
+        raise ValueError("escala_x must be 'linear' or 'log'")
+    if estilo_erro not in {"barras", "faixa"}:
+        raise ValueError("estilo_erro must be 'barras' or 'faixa'")
+    if escala_x == "log" and base_log <= 1:
+        raise ValueError("base_log must be > 1")
+
+    cols = [x, y] + ([grupo] if grupo else []) + ([erro] if erro else [])
+    dados = df[cols].dropna(subset=[x, y]).sort_values(x)
+    if not pd.api.types.is_numeric_dtype(dados[x]):
+        raise ValueError(f"{x} must be numeric (curva draws a continuous x axis)")
+    if escala_x == "log" and (dados[x] <= 0).any():
+        raise ValueError(f"escala_x='log' needs {x} > 0")
+    if erro and (dados[erro] < 0).any():
+        raise ValueError(f"{erro} is a half-width and must be >= 0")
+    dup = dados.duplicated(subset=[x, grupo] if grupo else [x])
+    if dup.any():
+        raise ValueError(f"more than one row per {x}" + (f" and {grupo}" if grupo else ""))
+
+    fig, ax = _novo_ax(ax, figsize or (8, 4.8))
+    if escala_x == "log":
+        ax.set_xscale("log", base=base_log)
+
+    grupos = _ordem_grupos(dados[grupo], ordem) if grupo else [None]
+    paleta = (
+        _cores_grupos(grupos, cores, sequencial, destaque)
+        if grupo
+        else {None: CORES["principal"]}
+    )
+    ordem_desenho = sorted(grupos, key=lambda g: g == destaque) if destaque else grupos
+    finais = []
+
+    for g in ordem_desenho:
+        sub = dados if g is None else dados[dados[grupo] == g]
+        if sub.empty:
+            continue
+        cor = paleta[g]
+        rotulo = None if g is None else _rotulo(g, rotulos)
+        em_destaque = destaque is not None and g == destaque
+        largura = 2.6 if em_destaque else 2
+        z = 3 if em_destaque else 2
+        xs = sub[x].to_numpy(dtype=float)
+        ys = sub[y].to_numpy(dtype=float)
+
+        if erro:
+            meia = sub[erro].to_numpy(dtype=float)
+            if estilo_erro == "faixa":
+                ax.fill_between(
+                    xs, ys - meia, ys + meia, color=cor, alpha=0.15, linewidth=0, zorder=z - 0.5
+                )
+            else:
+                ax.errorbar(
+                    xs, ys, yerr=meia, fmt="none", ecolor=cor,
+                    elinewidth=1.2, capsize=0, zorder=z - 0.5,
+                )
+
+        ax.plot(
+            xs,
+            ys,
+            color=cor,
+            linewidth=largura,
+            marker="o" if marcadores else None,
+            markersize=6,
+            markeredgecolor=CORES["fundo"],
+            markeredgewidth=1.5,
+            linestyle=_estilo(g),
+            label=rotulo,
+            zorder=z,
+        )
+        finais.append((xs[-1], ys[-1], rotulo))
+
+    if escala_x == "log":
+        if rotulos_x is not None:
+            ax.xaxis.set_major_locator(FixedLocator(list(rotulos_x)))
+        else:
+            ax.xaxis.set_major_locator(LogLocator(base=base_log))
+        formatador = _formatador_log if base_log == 10 else _formatador_fracao
+        ax.xaxis.set_major_formatter(FuncFormatter(formatador))
+        ax.xaxis.set_minor_locator(NullLocator())
+        ax.xaxis.set_minor_formatter(NullFormatter())
+    else:
+        if rotulos_x is not None:
+            ax.xaxis.set_major_locator(FixedLocator(list(rotulos_x)))
+        ax.xaxis.set_major_formatter(_formatador_eixo())
+    ax.yaxis.set_major_formatter(_formatador_eixo())
+    ax.margins(x=0.04)
+
+    if grupo and rotulo_direto and len(grupos) <= 4 and finais:
+        _rotulos_finais(ax, finais)
+
+    _numeros_mono(ax)
+    _legenda(ax, len(grupos) if grupo else 1, legenda)
+    _textos(ax, titulo, subtitulo, rotulo_x, rotulo_y, nota)
+    return fig, ax
 
 
 # ---------------------------------------------------------------------------
