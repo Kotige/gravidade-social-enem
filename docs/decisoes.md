@@ -14,6 +14,7 @@ Decisões de projeto do Gravidade Social, em ordem cronológica. Cada decisão t
 | D008 | 2026-11-24 | Cartões-resposta em branco (nota zero)                | Aceita |
 | D009 | 2026-12-02 | Rede e localização na Q3                              | Aceita |
 | D010 | 2026-12-02 | Forma da renda per capita nos modelos da Q3           | Aceita |
+| D011 | 2026-12-02 | Escolaridade dos pais na análise de dominância da Q3  | Aceita |
 
 ## D001 — Convenção de nomes das variáveis
 
@@ -483,3 +484,25 @@ A renda per capita (ponto médio da faixa de renda familiar dividido pelo númer
 ### Consequências
 
 A renda entra com três termos, contados juntos como um fator na dominância. O número-resumo (19 a 25 pontos por duplicação) vem de um modelo mais simples que o usado na dominância.
+
+## D011 — Escolaridade dos pais na análise de dominância da Q3
+
+**Data:** 2026-12-02
+
+**Status:** Aceita
+
+### Contexto
+
+No modelo inicial da Q3, a ocupação dos pais entrava com o grupo do pai e o da mãe (duas variáveis), e a escolaridade com o máximo entre os dois (uma variável). Nessa especificação, a ocupação respondia por 21,5% do que o modelo explica, e a escolaridade, por 15,6%. Com a escolaridade do pai e a da mãe separadas, a escolaridade passa a 20,9% e a ocupação cai a 19,8%; o R² total sobe de 0,2 a 0,3 ponto percentual.
+
+### Decisão
+
+Na análise de dominância, a escolaridade dos pais entra como escolaridade do pai + escolaridade da mãe, simétrica à ocupação.
+
+### Alternativas consideradas
+
+Manter a escolaridade máxima dos pais: descartada porque a comparação com a ocupação ficaria desigual, com um fator recebendo o dobro de informação.
+
+### Consequências
+
+Escolaridade e ocupação dos pais ficam praticamente empatadas (cerca de 20% cada), e a ordem entre elas depende da especificação; o texto trata as duas como equivalentes. A renda (30% a 33%) e o tipo de escola (25% a 26%) mantêm as duas primeiras posições em todas as especificações testadas.
