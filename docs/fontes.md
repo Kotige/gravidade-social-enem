@@ -56,6 +56,27 @@ Salvo em `data/geo/` (fora do Git).
 
 - O checksum em `docs/checksums.txt` é o do ZIP original. O GeoJSON é derivado e pode ser refeito com `python scripts/geo_mg.py`.
 
+## Divisão regional dos municípios de MG (IBGE)
+
+**Página oficial:**
+https://www.ibge.gov.br/geociencias/organizacao-do-territorio/divisao-regional/15778-divisoes-regionais-do-brasil.html
+
+**Arquivo (API de localidades do IBGE, visão nivelada):**
+https://servicodados.ibge.gov.br/api/v1/localidades/estados/31/municipios?view=nivelado
+
+| Versão                                          | Arquivo                    | Baixado em | Formato |
+| ----------------------------------------------- | -------------------------- | ---------- | ------- |
+| Divisão Regional do Brasil 2017 + mesorregiões | mg_municipios_regioes.json | 2026-12-02 | JSON    |
+
+Salvo em `data/geo/` (fora do Git).
+
+**Conteúdo:** uma linha por município de MG (853), com código IBGE de 7 dígitos e nome, regiões geográficas imediata e intermediária (divisão vigente, de 2017) e microrregião e mesorregião (divisão anterior), com códigos e nomes. É lido por `sql/analitica/13_dim_municipio.sql` para criar a tabela `dim_municipio`.
+
+**Observações**
+
+- MG tem 13 regiões intermediárias, 70 regiões imediatas e 12 mesorregiões; o arquivo baixado tem esses totais.
+- A API gera a resposta na hora. Se o IBGE alterar a ordem dos campos ou a divisão regional, o checksum muda; nesse caso, baixe de novo e registre a nova data aqui.
+
 ## Fontes a incluir nas próximas etapas
 
 | Fonte                | Uso                        | Etapa |

@@ -60,11 +60,13 @@ import numpy as np
 import pandas as pd
 from matplotlib import font_manager
 from matplotlib.ticker import (
+    FixedLocator,
     Formatter,
     FuncFormatter,
     LogLocator,
     MaxNLocator,
     NullFormatter,
+    NullLocator,
 )
 from matplotlib.transforms import Bbox
 
@@ -793,6 +795,179 @@ def _rotulos_finais(ax, finais: list) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Curves (continuous x)
+# ---------------------------------------------------------------------------
+
+
+def _formatador_fracao(v, _pos=None) -> str:
+    """Real values on a log axis: 1/4, 1/2, 1, 2, 4, 8 (no 2^n)."""
+    if v <= 0:
+        return ""
+    if v < 1:
+        inverso = 1 / v
+        if math.isclose(inverso, round(inverso), rel_tol=1e-9):
+            return f"1/{formatar_numero(round(inverso))}"
+    elif math.isclose(v, round(v), rel_tol=1e-9):
+        return formatar_numero(round(v))
+    casas = max(2, -math.floor(math.log10(v) + 1e-9) + 1)
+    return formatar_numero(v, casas).rstrip("0").rstrip(",")
+
+
+def curva(
+    df: pd.DataFrame,
+    x: str,
+    y: str,
+    grupo: str | None = None,
+    *,
+    erro: str | None = None,
+    estilo_erro: str = "barras",
+    escala_x: str = "linear",
+    base_log: float = 2,
+    rotulos_x: Sequence[float] | None = None,
+    marcadores: bool = True,
+    ordem: Sequence | None = None,
+    rotulos: Mapping | None = None,
+    cores: Mapping | Sequence | None = None,
+    sequencial: bool = False,
+    destaque=None,
+    rotulo_direto: bool = True,
+    legenda: bool = False,
+    titulo: str | None = None,
+    subtitulo: str | None = None,
+    rotulo_x: str | None = None,
+    rotulo_y: str | None = None,
+    nota: str | None = None,
+    ax=None,
+    figsize: tuple[float, float] | None = None,
+):
+    """Lines of `y` over a continuous numeric `x`, one per group.
+
+    erro: column with the half-width of the error interval around `y`
+        (e.g. 2 standard errors), already computed by the caller.
+    estilo_erro: "barras" (one thin vertical bar with caps per point) or "faixa"
+        (shaded band along the line).
+    escala_x: "linear" or "log". With "log" the axis uses base `base_log`
+        and the ticks show real values: 1/4, 1/2, 1, 2, 4 for base 2 (base
+        10 keeps plain decimals: 0,1, 1, 10). All x values must be > 0.
+    rotulos_x: x values that get a tick and a label (any scale); by
+        default the ticks are chosen automatically (powers of `base_log`
+        on a log axis).
+    rotulo_direto: write the group label at the end of each line (applies
+        to up to 4 groups).
+    legenda: show the legend (>= 2 groups); its samples use each line's
+        color, line style and marker.
+    destaque: one group drawn in ochre; the others turn neutral gray.
+    Expects one row per (x, grupo); rows are sorted by x. Returns (fig, ax).
+    """
+    if escala_x not in {"linear", "log"}:
+        raise ValueError("escala_x must be 'linear' or 'log'")
+    if estilo_erro not in {"barras", "faixa"}:
+        raise ValueError("estilo_erro must be 'barras' or 'faixa'")
+    if escala_x == "log" and base_log <= 1:
+        raise ValueError("base_log must be > 1")
+
+    cols = [x, y] + ([grupo] if grupo else []) + ([erro] if erro else [])
+    dados = df[cols].dropna(subset=[x, y]).sort_values(x)
+    if not pd.api.types.is_numeric_dtype(dados[x]):
+        raise ValueError(f"{x} must be numeric (curva draws a continuous x axis)")
+    if escala_x == "log" and (dados[x] <= 0).any():
+        raise ValueError(f"escala_x='log' needs {x} > 0")
+    if erro and (dados[erro] < 0).any():
+        raise ValueError(f"{erro} is a half-width and must be >= 0")
+    dup = dados.duplicated(subset=[x, grupo] if grupo else [x])
+    if dup.any():
+        raise ValueError(f"more than one row per {x}" + (f" and {grupo}" if grupo else ""))
+
+    fig, ax = _novo_ax(ax, figsize or (8, 4.8))
+    if escala_x == "log":
+        ax.set_xscale("log", base=base_log)
+
+    grupos = _ordem_grupos(dados[grupo], ordem) if grupo else [None]
+    paleta = (
+        _cores_grupos(grupos, cores, sequencial, destaque)
+        if grupo
+        else {None: CORES["principal"]}
+    )
+    ordem_desenho = sorted(grupos, key=lambda g: g == destaque) if destaque else grupos
+    finais = []
+
+    # Layers shared by all groups: bands < lines < markers < error bars.
+    # Error bars go on top: short bars (about one marker wide) would
+    # otherwise be hidden by the marker and split by its background-colored
+    # edge, and other groups' lines would cut them, so they read as dashes.
+    # The highlighted group gets a small offset inside each layer.
+    z_faixa, z_linha, z_marcador, z_barra = 1.5, 2, 2.5, 3
+
+    for g in ordem_desenho:
+        sub = dados if g is None else dados[dados[grupo] == g]
+        if sub.empty:
+            continue
+        cor = paleta[g]
+        rotulo = None if g is None else _rotulo(g, rotulos)
+        em_destaque = destaque is not None and g == destaque
+        largura = 2.6 if em_destaque else 2
+        dz = 0.1 if em_destaque else 0
+        xs = sub[x].to_numpy(dtype=float)
+        ys = sub[y].to_numpy(dtype=float)
+
+        if erro:
+            meia = sub[erro].to_numpy(dtype=float)
+            if estilo_erro == "faixa":
+                ax.fill_between(
+                    xs, ys - meia, ys + meia, color=cor, alpha=0.15, linewidth=0,
+                    zorder=z_faixa + dz,
+                )
+            else:
+                ax.errorbar(
+                    xs, ys, yerr=meia, fmt="none", ecolor=cor,
+                    elinewidth=1.2, capsize=3, capthick=1.2, zorder=z_barra + dz,
+                )
+
+        estilo_marcador = dict(
+            marker="o" if marcadores else None,
+            markersize=6,
+            markeredgecolor=CORES["fundo"],
+            markeredgewidth=1.5,
+        )
+        ax.plot(
+            xs, ys, color=cor, linewidth=largura, linestyle=_estilo(g),
+            zorder=z_linha + dz,
+        )
+        if marcadores:
+            ax.plot(xs, ys, color=cor, linestyle="none", zorder=z_marcador + dz, **estilo_marcador)
+        # Legend proxy: one sample with this group's line and marker.
+        ax.plot(
+            [], [], color=cor, linewidth=largura, linestyle=_estilo(g), label=rotulo,
+            **estilo_marcador,
+        )
+        finais.append((xs[-1], ys[-1], rotulo))
+
+    if escala_x == "log":
+        if rotulos_x is not None:
+            ax.xaxis.set_major_locator(FixedLocator(list(rotulos_x)))
+        else:
+            ax.xaxis.set_major_locator(LogLocator(base=base_log))
+        formatador = _formatador_log if base_log == 10 else _formatador_fracao
+        ax.xaxis.set_major_formatter(FuncFormatter(formatador))
+        ax.xaxis.set_minor_locator(NullLocator())
+        ax.xaxis.set_minor_formatter(NullFormatter())
+    else:
+        if rotulos_x is not None:
+            ax.xaxis.set_major_locator(FixedLocator(list(rotulos_x)))
+        ax.xaxis.set_major_formatter(_formatador_eixo())
+    ax.yaxis.set_major_formatter(_formatador_eixo())
+    ax.margins(x=0.04)
+
+    if grupo and rotulo_direto and len(grupos) <= 4 and finais:
+        _rotulos_finais(ax, finais)
+
+    _numeros_mono(ax)
+    _legenda(ax, len(grupos) if grupo else 1, legenda)
+    _textos(ax, titulo, subtitulo, rotulo_x, rotulo_y, nota)
+    return fig, ax
+
+
+# ---------------------------------------------------------------------------
 # Bars with n
 # ---------------------------------------------------------------------------
 
@@ -976,6 +1151,502 @@ def _anotar_barra(ax, barra, valor, linhas, horizontal: bool, k: int) -> None:
                 color=cor,
             )
             desloc += tamanho + 2
+
+
+# ---------------------------------------------------------------------------
+# Horizontal charts: points with intervals, bars
+# ---------------------------------------------------------------------------
+
+
+def _formatar_ptbr(formato: str, valor: float) -> str:
+    """Apply a str.format pattern, then switch to pt-BR separators."""
+    texto = formato.format(valor)
+    return texto.replace(",", "\x00").replace(".", ",").replace("\x00", ".")
+
+
+def _como_conjunto(valor) -> set:
+    """None -> empty set; a scalar -> {scalar}; a list/tuple/set -> set."""
+    if valor is None:
+        return set()
+    if isinstance(valor, (list, tuple, set, frozenset, np.ndarray, pd.Index, pd.Series)):
+        return set(valor)
+    return {valor}
+
+
+def _ordem_categorias(serie: pd.Series, ordem: Sequence | None) -> list:
+    """Given order, else categorical order, else input order; FORA_DA_SEQUENCIA last."""
+    if ordem is not None or isinstance(serie.dtype, pd.CategoricalDtype):
+        return _ordem_grupos(serie, ordem)
+    return _fora_para_o_fim(pd.unique(serie.dropna()))
+
+
+def _posicoes(categorias: Sequence) -> np.ndarray:
+    """One slot per category, with an extra gap before FORA_DA_SEQUENCIA."""
+    pos = np.arange(len(categorias), dtype=float)
+    return pos + np.array([_ESPACO_FORA if _fora(c) else 0.0 for c in categorias])
+
+
+def _cores_por_categoria(categorias: Sequence, cores, destaque) -> dict:
+    """Single-series colors: ochre for `destaque`, main color otherwise."""
+    marcadas = _como_conjunto(destaque)
+    if marcadas:
+        paleta = {c: (DESTAQUE if c in marcadas else CORES["principal"]) for c in categorias}
+    elif cores is not None:
+        paleta = _cores_grupos(categorias, cores, False)
+    else:
+        paleta = {c: CORES["principal"] for c in categorias}
+    paleta.update({c: CORES["nao_sei"] for c in categorias if _fora(c)})
+    return paleta
+
+
+def _cores_series(grupos: Sequence, cores, sequencial: bool, destaque) -> dict:
+    """Group colors; `destaque` (one or more groups) in ochre, the rest neutral."""
+    marcados = _como_conjunto(destaque)
+    if marcados:
+        return {g: (DESTAQUE if g in marcados else CORES["neutro"]) for g in grupos}
+    return _cores_grupos(grupos, cores, sequencial)
+
+
+def _texto_sobre(cor) -> str:
+    """Text color (fundo or texto) with the higher contrast on `cor`."""
+    def _lum(c) -> float:
+        canais = [
+            v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+            for v in mpl.colors.to_rgb(c)
+        ]
+        return 0.2126 * canais[0] + 0.7152 * canais[1] + 0.0722 * canais[2]
+
+    lc = _lum(cor)
+    contraste = {
+        alvo: (max(lc, _lum(alvo)) + 0.05) / (min(lc, _lum(alvo)) + 0.05)
+        for alvo in (CORES["fundo"], CORES["texto"])
+    }
+    return max(contraste, key=contraste.get)
+
+
+def _altura_horizontal(n_categorias: int, k: int) -> float:
+    """Default figure height (inches) for one row per category, k series each."""
+    por_categoria = 0.42 if k == 1 else 0.16 + 0.2 * k
+    return max(3.0, 1.6 + n_categorias * por_categoria)
+
+
+def _caber_rotulos(ax, anotacoes: list, folga_px: float = 6) -> None:
+    """Widen the x limits so annotations placed past a point stay inside the axes.
+
+    Each annotation is anchored at a data x and offset in points; labels with
+    ha="left" grow the right limit, ha="right" the left limit. The pixel width
+    of a label does not change with the limits, so the needed limit is solved
+    directly (two passes, since both limits share the axes width).
+    """
+    if not anotacoes:
+        return
+    fig = ax.figure
+    for _ in range(2):
+        fig.canvas.draw()
+        x0, x1 = ax.get_xlim()
+        largura_ax = ax.bbox.width
+        novo0, novo1 = x0, x1
+        for ann in anotacoes:
+            if not ann.get_visible():
+                continue
+            ancora = ann.xy[0]
+            px = (
+                abs(ann.xyann[0]) * fig.dpi / 72
+                + ann.get_window_extent().width
+                + folga_px
+            )
+            fracao = px / largura_ax
+            if fracao >= 0.9:
+                continue
+            if ann.get_horizontalalignment() == "left":
+                novo1 = max(novo1, (ancora - fracao * x0) / (1 - fracao))
+            else:
+                novo0 = min(novo0, (ancora - fracao * x1) / (1 - fracao))
+        ax.set_xlim(novo0, novo1)
+
+
+def _eixo_categorias_y(ax, pos: np.ndarray, rotulos_cat: list) -> None:
+    """Categories on y (first on top), numeric grid on x only."""
+    ax.set_yticks(pos, rotulos_cat)
+    ax.set_ylim(pos.max() + 0.5, pos.min() - 0.5)
+    ax.grid(axis="y", visible=False)
+    ax.grid(axis="x", visible=True)
+    ax.tick_params(axis="y", length=0)
+    ax.xaxis.set_major_formatter(_formatador_eixo())
+    _numeros_mono(ax, "x")
+
+
+def pontos_intervalo(
+    df: pd.DataFrame,
+    categoria: str,
+    valor: str,
+    inf: str,
+    sup: str,
+    grupo: str | None = None,
+    *,
+    ordem: Sequence | None = None,
+    ordem_grupo: Sequence | None = None,
+    rotulos: Mapping | None = None,
+    rotulos_grupo: Mapping | None = None,
+    cores: Mapping | Sequence | None = None,
+    sequencial: bool = False,
+    destaque=None,
+    linha_ref: float | None = None,
+    rotulo_valor: bool = False,
+    casas: int = 0,
+    legenda: bool = True,
+    titulo: str | None = None,
+    subtitulo: str | None = None,
+    rotulo_x: str | None = None,
+    rotulo_y: str | None = None,
+    nota: str | None = None,
+    ax=None,
+    figsize: tuple[float, float] | None = None,
+):
+    """Horizontal dot plot with intervals (e.g. coefficients with their CI).
+
+    One row per category on y (first on top), `valor` on x as a dot, and
+    [`inf`, `sup`] as a thin segment behind it. Expects one row per
+    category (or per category and group), with inf <= valor <= sup.
+
+    ordem: category order; by default the input order (categorical dtype:
+        its categories). FORA_DA_SEQUENCIA categories go last, apart.
+    grupo: several series per category, shifted vertically (dodge) so
+        they do not overlap, one color each. ordem_grupo sets the order of
+        the shift (first group on top) and of the legend. sequencial=True
+        takes the group colors from the sequential ramp (ordered groups,
+        e.g. model steps).
+    destaque: without `grupo`, category(ies) in ochre, the others in the
+        main color; with `grupo`, group(s) in ochre, the others neutral.
+    linha_ref: x of a discreet vertical reference line (e.g. 0).
+    rotulo_valor: write each value, with `casas` decimals and pt-BR
+        separators, to the right of its interval.
+    legenda: show the legend (>= 2 groups); samples show the segment and dot.
+    Returns (fig, ax).
+    """
+    cols = [categoria, valor, inf, sup] + ([grupo] if grupo else [])
+    dados = df[cols].dropna(subset=[categoria, valor])
+    if ((dados[inf] > dados[valor]) | (dados[sup] < dados[valor])).any():
+        raise ValueError(f"expected {inf} <= {valor} <= {sup} in every row")
+    chave = [categoria, grupo] if grupo else [categoria]
+    if dados.duplicated(subset=chave).any():
+        raise ValueError(f"more than one row per {' and '.join(chave)}")
+
+    categorias = _ordem_categorias(dados[categoria], ordem)
+    grupos = _ordem_grupos(dados[grupo], ordem_grupo) if grupo else [None]
+    k = len(grupos)
+    fig, ax = _novo_ax(ax, figsize or (8, _altura_horizontal(len(categorias), k)))
+
+    if grupo:
+        paleta = _cores_series(grupos, cores, sequencial, destaque)
+    else:
+        paleta_cat = _cores_por_categoria(categorias, cores, destaque)
+    pos = _posicoes(categorias)
+    passo = 0.64 / k if k > 1 else 0.0
+    estilo_marcador = dict(markersize=6.5, markeredgecolor=CORES["fundo"], markeredgewidth=1.2)
+    marcados = _como_conjunto(destaque)
+    anotacoes = []
+
+    for j, g in enumerate(grupos):
+        sub = dados if g is None else dados[dados[grupo] == g]
+        sub = sub.set_index(categoria).reindex(categorias)
+        xs = sub[valor].to_numpy(dtype=float)
+        lo = sub[inf].to_numpy(dtype=float)
+        hi = sub[sup].to_numpy(dtype=float)
+        ys = pos + (j - (k - 1) / 2) * passo
+        cor = [paleta_cat[c] for c in categorias] if g is None else paleta[g]
+        z = 3.1 if (g is not None and g in marcados) else 3
+
+        tem = ~np.isnan(xs)
+        cor_pts = np.array(cor, dtype=object)[tem].tolist() if g is None else cor
+        com_intervalo = tem & ~np.isnan(lo) & ~np.isnan(hi)
+        cor_seg = np.array(cor, dtype=object)[com_intervalo].tolist() if g is None else cor
+        ax.hlines(ys[com_intervalo], lo[com_intervalo], hi[com_intervalo],
+                  colors=cor_seg, linewidth=1.4, zorder=z - 1)
+        ax.scatter(
+            xs[tem], ys[tem], s=estilo_marcador["markersize"] ** 2, c=cor_pts,
+            edgecolors=CORES["fundo"], linewidths=1.2, zorder=z,
+        )
+        if g is not None:
+            # Legend proxy: the segment with the dot, as drawn.
+            ax.plot([], [], color=cor, linewidth=1.4, marker="o",
+                    label=_rotulo(g, rotulos_grupo), **estilo_marcador)
+
+        if rotulo_valor:
+            for v, h, y in zip(xs, hi, ys):
+                if np.isnan(v):
+                    continue
+                anotacoes.append(ax.annotate(
+                    formatar_numero(v, casas),
+                    xy=(v if np.isnan(h) else h, y),
+                    xytext=(5, 0),
+                    textcoords="offset points",
+                    ha="left",
+                    va="center",
+                    fontsize=8.5,
+                    fontfamily=FONTE_NUMERO,
+                    color=CORES["texto_secundario"],
+                    annotation_clip=False,
+                ))
+
+    if linha_ref is not None:
+        ax.axvline(linha_ref, color=CORES["eixo"], linewidth=1.2, zorder=1)
+
+    _eixo_categorias_y(ax, pos, [_rotulo(c, rotulos) for c in categorias])
+    _caber_rotulos(ax, anotacoes)
+    _legenda(ax, k if grupo else 1, legenda)
+    _textos(ax, titulo, subtitulo, rotulo_x, rotulo_y, nota)
+    return fig, ax
+
+
+def barras_horizontais(
+    df: pd.DataFrame,
+    categoria: str,
+    valor: str,
+    grupo: str | None = None,
+    *,
+    inf: str | None = None,
+    sup: str | None = None,
+    empilhado: bool = False,
+    ordenar: bool = True,
+    ordem: Sequence | None = None,
+    ordem_grupo: Sequence | None = None,
+    rotulos: Mapping | None = None,
+    rotulos_grupo: Mapping | None = None,
+    cores: Mapping | Sequence | None = None,
+    sequencial: bool = False,
+    destaque=None,
+    rotulo_valor: bool = True,
+    rotulo_total: bool = False,
+    formato: str = "{:.0f}",
+    sufixo: str = "",
+    legenda: bool = True,
+    titulo: str | None = None,
+    subtitulo: str | None = None,
+    rotulo_x: str | None = None,
+    nota: str | None = None,
+    ax=None,
+    figsize: tuple[float, float] | None = None,
+):
+    """Horizontal bars of `valor`, one per category (first on top).
+
+    Expects pre-aggregated data: one row per category (or per category
+    and group).
+
+    ordenar: sort categories by value, largest on top (stacked: by the
+        total; grouped: by the first group's value). Ignored when `ordem`
+        is given. With ordenar=False and no `ordem`, the input order is kept
+        (categorical dtype: its categories). FORA_DA_SEQUENCIA categories
+        always go last, in gray, apart.
+    inf / sup: columns with the minimum and maximum (e.g. range across
+        years), drawn as a thin line with caps over the bar. Not available
+        with empilhado=True.
+    grupo: grouped bars, one color per group (networks get CORES_REDE);
+        with empilhado=True, stacked bars (e.g. composition of a total),
+        with the value written inside each segment when it fits.
+        ordem_grupo sets the order of the groups (grouped: first group on
+        top; stacked: first segment on the left) and of the legend.
+        sequencial=True takes the group colors from the sequential ramp
+        (ordered groups); more than 3 unordered groups need `cores`.
+    rotulos / rotulos_grupo: display labels for categories / groups.
+    destaque: without `grupo`, category(ies) in ochre, the others in the
+        main color; with `grupo`, group(s) in ochre, the others neutral.
+    rotulo_valor: write the value at the bar end (stacked: inside the
+        segments) using `formato` (str.format pattern) and `sufixo`, with
+        pt-BR separators.
+    rotulo_total: stacked bars only; write the bar total at its end, with
+        the same `formato` and `sufixo`.
+    legenda: show the legend (>= 2 groups).
+    Returns (fig, ax).
+    """
+    if (inf is None) != (sup is None):
+        raise ValueError("pass both inf and sup, or neither")
+    if empilhado and grupo is None:
+        raise ValueError("empilhado=True needs grupo")
+    if empilhado and inf is not None:
+        raise ValueError("inf/sup are not drawn on stacked bars")
+    if rotulo_total and not empilhado:
+        raise ValueError("rotulo_total applies to stacked bars (empilhado=True)")
+
+    cols = [categoria, valor] + ([grupo] if grupo else []) + ([inf, sup] if inf else [])
+    dados = df[cols].dropna(subset=[categoria, valor])
+    chave = [categoria, grupo] if grupo else [categoria]
+    if dados.duplicated(subset=chave).any():
+        raise ValueError(f"more than one row per {' and '.join(chave)}")
+    if empilhado and (dados[valor] < 0).any():
+        raise ValueError("stacked bars need non-negative values")
+    if inf and ((dados[inf] > dados[valor]) | (dados[sup] < dados[valor])).any():
+        raise ValueError(f"expected {inf} <= {valor} <= {sup} in every row")
+
+    grupos = _ordem_grupos(dados[grupo], ordem_grupo) if grupo else [None]
+    k = len(grupos)
+
+    if ordem is not None or not ordenar:
+        categorias = _ordem_categorias(dados[categoria], ordem)
+    else:
+        if empilhado:
+            chave_ordem = dados.groupby(categoria, sort=False)[valor].sum()
+        elif grupo:
+            primeiro = dados[dados[grupo] == grupos[0]].set_index(categoria)[valor]
+            chave_ordem = primeiro.reindex(pd.unique(dados[categoria]))
+        else:
+            chave_ordem = dados.set_index(categoria)[valor]
+        chave_ordem = chave_ordem.sort_values(ascending=False, na_position="last", kind="stable")
+        categorias = _fora_para_o_fim(chave_ordem.index)
+
+    if grupo:
+        livre = cores is None and not sequencial and not _como_conjunto(destaque)
+        if not empilhado and livre:
+            niveis = [g for g in grupos if not _fora(g) and g not in CORES_REDE]
+            if len(niveis) > len(CATEGORICA):
+                raise ValueError(
+                    f"{len(niveis)} groups but only {len(CATEGORICA)} categorical "
+                    "colors are validated; pass `cores`, use sequencial=True for "
+                    "ordered groups, or reduce the number of groups."
+                )
+        if empilhado and livre and k > len(CATEGORICA):
+            raise ValueError(
+                f"{k} stacked groups but only {len(CATEGORICA)} categorical colors "
+                "are validated; pass `cores`, or sequencial=True for ordered "
+                "parts."
+            )
+        paleta = _cores_series(grupos, cores, sequencial, destaque)
+    else:
+        paleta_cat = _cores_por_categoria(categorias, cores, destaque)
+
+    fig, ax = _novo_ax(
+        ax,
+        figsize or (8, _altura_horizontal(len(categorias), 1 if empilhado else k)),
+    )
+    pos = _posicoes(categorias)
+    if grupo and not empilhado:
+        altura = 0.78 / k
+    else:
+        altura = 0.66
+    texto_cor = CORES["texto"]
+    anotacoes = []  # labels past the bar end
+    internos = []  # (annotation, bar) for stacked segments
+    extremos = [0.0]
+    esquerda = np.zeros(len(categorias))
+
+    for j, g in enumerate(grupos):
+        sub = dados if g is None else dados[dados[grupo] == g]
+        sub = sub.set_index(categoria).reindex(categorias)
+        valores = sub[valor].to_numpy(dtype=float)
+        if g is None:
+            cor = [paleta_cat[c] for c in categorias]
+            rotulo = None
+        else:
+            cor = paleta[g]
+            rotulo = _rotulo(g, rotulos_grupo)
+        kwargs = dict(
+            color=cor,
+            edgecolor=CORES["fundo"],
+            linewidth=1.5,  # surface gap between adjacent bars and segments
+            label=rotulo,
+            zorder=2,
+        )
+
+        if empilhado:
+            larguras = np.nan_to_num(valores)
+            barras = ax.barh(pos, larguras, height=altura, left=esquerda, **kwargs)
+            if rotulo_valor:
+                for barra, v in zip(barras, valores):
+                    if np.isnan(v) or v == 0:
+                        continue
+                    ann = ax.annotate(
+                        _formatar_ptbr(formato, v) + sufixo,
+                        xy=(barra.get_x() + barra.get_width() / 2,
+                            barra.get_y() + barra.get_height() / 2),
+                        ha="center",
+                        va="center",
+                        fontsize=8.5,
+                        fontfamily=FONTE_NUMERO,
+                        color=_texto_sobre(cor),
+                        zorder=4,
+                    )
+                    internos.append((ann, barra))
+            esquerda = esquerda + larguras
+            extremos.append(float(esquerda.max()))
+            continue
+
+        ys = pos + (j - (k - 1) / 2) * altura
+        barras = ax.barh(ys, valores, height=altura, **kwargs)
+        extremos += [float(np.nanmin(valores)), float(np.nanmax(valores))]
+
+        if inf:
+            lo = sub[inf].to_numpy(dtype=float)
+            hi = sub[sup].to_numpy(dtype=float)
+            ok = ~np.isnan(valores) & ~np.isnan(lo) & ~np.isnan(hi)
+            if ok.any():
+                ax.errorbar(
+                    valores[ok], ys[ok],
+                    xerr=[valores[ok] - lo[ok], hi[ok] - valores[ok]],
+                    fmt="none", ecolor=texto_cor, elinewidth=1.1,
+                    capsize=3, capthick=1.1, zorder=3,
+                )
+                extremos += [float(lo[ok].min()), float(hi[ok].max())]
+        else:
+            lo = hi = np.full(len(categorias), np.nan)
+
+        if rotulo_valor:
+            for v, a, b, y in zip(valores, lo, hi, ys):
+                if np.isnan(v):
+                    continue
+                positivo = v >= 0
+                ponta = np.nanmax([v, b]) if positivo else np.nanmin([v, a])
+                anotacoes.append(ax.annotate(
+                    _formatar_ptbr(formato, v) + sufixo,
+                    xy=(ponta, y),
+                    xytext=(4 if positivo else -4, 0),
+                    textcoords="offset points",
+                    ha="left" if positivo else "right",
+                    va="center",
+                    fontsize=9 if k <= 2 else 8,
+                    fontfamily=FONTE_NUMERO,
+                    color=texto_cor,
+                    annotation_clip=False,
+                ))
+
+    if empilhado and rotulo_total:
+        com_dados = set(dados[categoria])
+        for c, total, y in zip(categorias, esquerda, pos):
+            if c not in com_dados:
+                continue
+            anotacoes.append(ax.annotate(
+                _formatar_ptbr(formato, total) + sufixo,
+                xy=(total, y),
+                xytext=(4, 0),
+                textcoords="offset points",
+                ha="left",
+                va="center",
+                fontsize=9,
+                fontfamily=FONTE_NUMERO,
+                color=texto_cor,
+                annotation_clip=False,
+            ))
+
+    _eixo_categorias_y(ax, pos, [_rotulo(c, rotulos) for c in categorias])
+    menor, maior = min(extremos), max(extremos)
+    amplitude = (maior - menor) or 1.0
+    ax.set_xlim(
+        menor - (0.02 * amplitude if menor < 0 else 0),
+        maior + (0.02 * amplitude if maior > 0 else 0),
+    )
+    _caber_rotulos(ax, anotacoes)
+
+    if internos:
+        # Keep a segment label only where it fits inside its segment.
+        fig.canvas.draw()
+        for ann, barra in internos:
+            caixa = ann.get_window_extent()
+            segmento = barra.get_window_extent()
+            if caixa.width + 6 > segmento.width or caixa.height + 2 > segmento.height:
+                ann.set_visible(False)
+
+    _legenda(ax, k if grupo else 1, legenda)
+    _textos(ax, titulo, subtitulo, rotulo_x, None, nota)
+    return fig, ax
 
 
 # ---------------------------------------------------------------------------

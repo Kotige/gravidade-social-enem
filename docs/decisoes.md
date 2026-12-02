@@ -12,6 +12,9 @@ Decisões de projeto do Gravidade Social, em ordem cronológica. Cada decisão t
 | D006 | 2026-11-20 | Recodificação das variáveis socioeconômicas e da rede | Aceita |
 | D007 | 2026-11-20 | Recorte de UF e regras de presença                    | Aceita |
 | D008 | 2026-11-24 | Cartões-resposta em branco (nota zero)                | Aceita |
+| D009 | 2026-12-02 | Rede e localização na Q3                              | Aceita |
+| D010 | 2026-12-02 | Forma da renda per capita nos modelos da Q3           | Aceita |
+| D011 | 2026-12-02 | Escolaridade dos pais na análise de dominância da Q3  | Aceita |
 
 ## D001 — Convenção de nomes das variáveis
 
@@ -425,3 +428,81 @@ O efeito nas médias é pequeno na maioria dos casos, mas chega a cerca de 3 pon
 - As médias de 2023 sobem, sobretudo na rede estadual/municipal (cerca de 3 pontos); nos demais anos, a mudança é menor que 0,2 ponto.
 - Os valores esperados dos testes que dependem de `tem_nota_cn` precisam ser recalculados, e o corte de escolas da D004 pode mudar um pouco.
 - O aumento de cartões em branco em 2023 fica registrado como observação sem explicação.
+
+## D009 — Rede e localização na Q3
+
+**Data:** 2026-12-02
+
+**Status:** Aceita
+
+### Contexto
+
+Na `fct_individual` (2020–2023), `rede` e `localizacao` vêm da escola informada e faltam para 31% a 39% dos concluintes com nota e questionário. Quem informa a escola é diferente de quem não informa: nota de 31 a 47 pontos mais alta, renda per capita mediana 1,6 a 2 vezes maior e de 26% a 31% de escola privada declarada, contra 4% a 6% sem. Um modelo só com casos completos representaria um MG mais rico e mais privado que o real. O tipo de escola declarado no questionário (`tipo_escola_rec`, pública ou privada) existe para todos. Ele concorda com a `rede` para as redes estadual, municipal e federal; da rede privada, de 21% a 26% se declaram de escola pública de 2020 a 2022 (11% em 2023). Esses alunos têm nota e renda intermediárias, mais próximas da rede privada e da federal do que da estadual.
+
+Para a localização, a tabela `dim_municipio` (divisão regional do IBGE) permite atribuir uma região a todos os alunos pelo município da prova. De 0,5% a 0,75% dos alunos por ano fizeram a prova fora de MG; todos estudam em escola mineira (D003) e, portanto, têm o município da escola.
+
+### Decisão
+
+- Modelo principal da Q3 com todos os concluintes com nota e questionário, usando o tipo de escola declarado (pública/privada) como fator de escola.
+- Modelo complementar só com os alunos com escola informada, usando a `rede` (federal, estadual/municipal, privada), para responder se a rede importa depois da renda com a rede federal separada, e para comparar com o modelo principal na mesma amostra.
+- A localização urbana/rural não entra como fator: só existe para quem informou a escola e tem ~3% de alunos na zona rural. A localização entra como **mesorregião do IBGE** (12 em MG) do município da prova. Para os alunos que fizeram a prova fora de MG, usa-se o município da escola. Com essa regra, todos os alunos têm região.
+
+### Alternativas consideradas
+
+- Casos completos com `rede`: descartada pelo viés de seleção.
+- `rede` com uma categoria "não informada": descartada porque mistura falta de informação com tipo de escola.
+- Regiões geográficas intermediárias (divisão de 2017, 13 em MG) no lugar das mesorregiões: o número de categorias é parecido, mas os nomes são de cidades-polo. As mesorregiões foram preferidas porque seus nomes (Norte de Minas, Jequitinhonha, Zona da Mata…) são os usados na Q2 e reconhecidos pelo leitor, embora sejam a divisão anterior a 2017.
+- Excluir os alunos com prova fora de MG: descartada porque esse grupo provavelmente se concentra em regiões de divisa, e excluí-lo tiraria alunos de regiões específicas.
+
+### Consequências
+
+O fator de escola do modelo principal não separa a rede federal. Como parte dos alunos da rede privada se declara de escola pública, o efeito da escola privada tende a ser subestimado; o modelo complementar serve de verificação. A região mistura, para menos de 1% dos alunos, o município da prova e o da escola. Pendência: a queda dos alunos da rede privada que se declaram de escola pública em 2023.
+
+## D010 — Forma da renda per capita nos modelos da Q3
+
+**Data:** 2026-12-02
+
+**Status:** Aceita
+
+### Contexto
+
+A renda per capita (ponto médio da faixa de renda familiar dividido pelo número de moradores) é muito assimétrica: mediana de 0,55 a 0,58 salário mínimo, valores de perto de 0,1 a 25 SM (cerca de oito duplicações), e de 2,1% a 2,8% dos alunos com renda zero. A média da nota contra a renda em escala log fica perto de uma reta entre ¼ e 6 SM, com achatamento nas duas pontas. O grupo de renda zero tem média no nível das faixas mais baixas de renda positiva. Comparando formas num modelo só com a renda (R², por ano): linear, de 11,1% a 13,6%; log2 + indicadora de renda zero, de 15,4% a 19,6%; log2 + log2² + indicadora, de 15,7% a 19,9%; modelo livre (uma média por faixa de meia duplicação), de 15,8% a 20,2%.
+
+### Decisão
+
+- Na análise de dominância, a renda entra como log2(renda) + log2(renda)² + indicadorora de renda zero (log2 = 0 quando a renda é zero).
+- O efeito da renda é comunicado pelo coeficiente do modelo log2 + indicadora: pontos por duplicação da renda per capita.
+- O modelo livre (faixas) é usado como verificação de robustez da dominância.
+
+### Alternativas consideradas
+
+- Renda linear: descartada; perde cerca de um terço do que a renda explica.
+- log2 + indicadora, sem o termo quadrático: fica de 0,3 a 0,6 ponto percentual abaixo do modelo livre, o que, na dominância, transferiria parte do peso da renda para os fatores correlacionados com ela.
+- Faixas de renda como categorias no modelo principal: capturam a forma toda, mas com muitos termos e faixas instáveis nas pontas.
+- log(renda + c) com uma constante c: descartada porque o resultado depende de um c arbitrário.
+
+### Consequências
+
+A renda entra com três termos, contados juntos como um fator na dominância. O número-resumo (19 a 25 pontos por duplicação) vem de um modelo mais simples que o usado na dominância.
+
+## D011 — Escolaridade dos pais na análise de dominância da Q3
+
+**Data:** 2026-12-02
+
+**Status:** Aceita
+
+### Contexto
+
+No modelo inicial da Q3, a ocupação dos pais entrava com o grupo do pai e o da mãe (duas variáveis), e a escolaridade com o máximo entre os dois (uma variável). Nessa especificação, a ocupação respondia por 21,5% do que o modelo explica, e a escolaridade, por 15,6%. Com a escolaridade do pai e a da mãe separadas, a escolaridade passa a 20,9% e a ocupação cai a 19,8%; o R² total sobe de 0,2 a 0,3 ponto percentual.
+
+### Decisão
+
+Na análise de dominância, a escolaridade dos pais entra como escolaridade do pai + escolaridade da mãe, simétrica à ocupação.
+
+### Alternativas consideradas
+
+Manter a escolaridade máxima dos pais: descartada porque a comparação com a ocupação ficaria desigual, com um fator recebendo o dobro de informação.
+
+### Consequências
+
+Escolaridade e ocupação dos pais ficam praticamente empatadas (cerca de 20% cada), e a ordem entre elas depende da especificação; o texto trata as duas como equivalentes. A renda (30% a 33%) e o tipo de escola (25% a 26%) mantêm as duas primeiras posições em todas as especificações testadas.
