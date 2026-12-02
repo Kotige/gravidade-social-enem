@@ -36,15 +36,15 @@ dos dados.
 
 ## Andamento
 
-| Etapa | Descrição                                    | Status          |
-| ----- | -------------------------------------------- | --------------- |
-| 1     | Aquisição, harmonização e ingestão dos dados | ✅ Concluída    |
-| 2     | Limpeza e modelagem em SQL (DuckDB)          | ✅ Concluída    |
-| 3     | Análise exploratória                         | ✅ Concluída    |
-| 4     | Modelagem estatística                        | 🔄 Em andamento |
-| 5     | Raio-X das questões e TRI                    | ⏳ Planejada    |
-| 6     | App interativo (React + Tailwind)            | ⏳ Planejada    |
-| 7     | Relatório e texto de divulgação              | ⏳ Planejada    |
+| Etapa | Descrição                                    | Status                         |
+| ----- | -------------------------------------------- | ------------------------------ |
+| 1     | Aquisição, harmonização e ingestão dos dados | ✅ Concluída                   |
+| 2     | Limpeza e modelagem em SQL (DuckDB)          | ✅ Concluída                   |
+| 3     | Análise exploratória                         | ✅ Concluída                   |
+| 4     | Modelagem estatística                        | 🔄 Em andamento (Q3 concluída) |
+| 5     | Raio-X das questões e TRI                    | ⏳ Planejada                   |
+| 6     | App interativo (React + Tailwind)            | ⏳ Planejada                   |
+| 7     | Relatório e texto de divulgação              | ⏳ Planejada                   |
 
 ## Destaques técnicos
 
@@ -66,6 +66,9 @@ dos dados.
 - **Investigação de qualidade dos dados:** problemas encontrados nos
   microdados foram investigados antes de qualquer análise
   ([`notebooks/00_pendencias.ipynb`](notebooks/00_pendencias.ipynb)).
+- **Modelagem com decisões testadas:** análise de dominância (decomposição de
+  Shapley do R²) com verificações de robustez, e escolhas de especificação
+  registradas e comparadas antes de adotadas (D009 a D011).
 
 ## O que os dados revelaram até aqui
 
@@ -231,9 +234,30 @@ Como na Q1, são associações: tamanho e região se misturam com o perfil dos
 alunos. Saber se um município está acima ou abaixo do esperado para esse
 perfil é uma pergunta da etapa de modelagem.
 
+### O que pesa mais (Q3)
+
+A terceira pergunta (Q3) mede quanto da variação da nota de Ciências da Natureza cada fator de origem explica quando todos são considerados juntos, e se a escola importa depois de considerar a renda ([notebook](notebooks/03_q3_o_que_pesa_mais.ipynb)).
+
+![O que pesa mais na nota de Ciências da Natureza — MG, 2020–2023](reports/figures/q3_dominancia_fatores.png)
+
+- **A renda pesa mais, mas não sozinha.** Juntos, renda, escolaridade e
+  ocupação dos pais, tipo de escola e região explicam de 20% a 26% da variação
+  da nota. Pela análise de dominância, a renda responde por cerca de 30% do que
+  o modelo explica; o tipo de escola, por 25%; escolaridade e ocupação dos pais,
+  por cerca de 20% cada; a região, por 4%.
+- **A nota cresce com o logaritmo da renda:** cada duplicação da renda per
+  capita está associada a 19 a 25 pontos a mais.
+- **A escola importa depois da renda.** Com todos os controles, a rede privada
+  fica de 40 a 55 pontos acima da estadual/municipal, e a federal, de 49 a 71
+  pontos. A origem familiar quase não explica a vantagem da rede federal.
+
+Como nas outras perguntas, são associações: o que sobra da diferença entre
+escolas mistura o que a escola faz com quem ela recebe (as escolas federais,
+por exemplo, selecionam alunos por prova de ingresso).
+
 ## Próximos passos
 
-- Modelagem estatística: o que mais pesa na nota (Q3) e quem falta à prova (Q4).
+- Modelagem estatística: municípios acima ou abaixo do esperado para o perfil dos alunos (Q2) e quem falta à prova (Q4).
 - Raio-X das questões de Ciências da Natureza e TRI (Q5 e Q6).
 - App interativo em React + Tailwind.
 
