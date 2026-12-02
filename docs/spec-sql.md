@@ -21,6 +21,12 @@ Parquets gerados pela ingestão (`data/parquet/`):
 | `resultados/`    | 2024–2025 |
 | `itens/`         | 2020–2025 |
 
+Tabela de referência do IBGE (`data/geo/`, ver `docs/fontes.md`):
+
+| Arquivo                      | Conteúdo                                                     |
+| ---------------------------- | ------------------------------------------------------------ |
+| `mg_municipios_regioes.json` | municípios de MG com regiões intermediária, imediata e mesorregião |
+
 ## 3. Saída
 
 Um único arquivo `data/enem.duckdb` (já ignorado pelo Git), com três camadas:
@@ -29,6 +35,7 @@ Um único arquivo `data/enem.duckdb` (já ignorado pelo Git), com três camadas:
 | --------- | ------- | -------------- | ----------------------------------------- |
 | staging   | `stg_`  | view           | tipos, recodificações e colunas derivadas |
 | analítica | `fct_`  | tabela         | populações de análise definidas na D002   |
+| analítica | `dim_`  | tabela         | tabelas de referência (ex.: municípios)   |
 | agregada  | `agg_`  | tabela         | resumos por município, rede e escola      |
 
 O banco é recriado do zero a cada execução (idempotente).
@@ -47,7 +54,8 @@ sql/
 │   └── 04_stg_itens.sql
 ├── analitica/
 │   ├── 11_fct_individual.sql
-│   └── 12_fct_agregada.sql
+│   ├── 12_fct_agregada.sql
+│   └── 13_dim_municipio.sql
 ├── agregada/
 │   ├── 20_macros.sql
 │   ├── 21_agg_municipio_ano.sql
@@ -138,6 +146,24 @@ População das análises agregadas (D002): participantes com `tem_escola = true
 
 A coluna `periodo` vale `'2020-2023'` ou `'2024-2025'`, para lembrar a quebra de série registrada na D002.
 
+### 6.3 `dim_municipio`
+
+Os 853 municípios de MG com a divisão regional do IBGE, lidos de `data/geo/mg_municipios_regioes.json` (ver `docs/fontes.md`). Uma linha por município.
+
+| Coluna                 | Conteúdo                                                                                     |
+| ---------------------- | -------------------------------------------------------------------------------------------- |
+| `codigo_municipio`     | código IBGE de 7 dígitos, `VARCHAR`, mesmo tipo de `codigo_municipio_prova` e `codigo_municipio_escola` |
+| `nome_municipio`       | nome do município                                                                            |
+| `codigo_regiao_intermediaria` | código IBGE da região geográfica intermediária (4 dígitos), `VARCHAR`                 |
+| `regiao_intermediaria` | nome da região geográfica intermediária (divisão de 2017, vigente)                           |
+| `codigo_regiao_imediata` | código IBGE da região geográfica imediata (6 dígitos), `VARCHAR`                           |
+| `regiao_imediata`      | nome da região geográfica imediata (divisão de 2017, vigente)                                |
+| `codigo_mesorregiao`   | código IBGE da mesorregião (4 dígitos), `VARCHAR`                                            |
+| `mesorregiao`          | nome da mesorregião (divisão anterior a 2017)                                                |
+| `codigo_microrregiao`  | código IBGE da microrregião (5 dígitos), `VARCHAR` (divisão anterior a 2017)                 |
+
+Liga-se à `fct_individual` por `codigo_municipio_prova` ou `codigo_municipio_escola`.
+
 ## 7. Camada agregada
 
 Todas as tabelas guardam o `n` de cada grupo. A supressão de grupos pequenos (menos de 10) é aplicada só na exportação para o app, e não aqui.
@@ -198,6 +224,10 @@ Os testes 6 e 8 usam a população **antes** do recorte de UF da D007 (concluint
 **Integridade dos cartões em branco**
 
 12. Nenhuma linha com `tem_nota_cn = true` e `nota_cn = 0` em `stg_base_unica`, `stg_resultados`, `fct_individual` e `fct_agregada` (D008).
+
+**Integridade da `dim_municipio`**
+
+13. `dim_municipio` tem 853 linhas, `codigo_municipio` único e com 7 dígitos começando por `31`, e nenhuma coluna nula (nomes e códigos das regiões); todo `codigo_municipio_prova` das linhas com `sigla_estado_prova = 'MG'` na `fct_individual` tem correspondência na `dim_municipio`.
 
 ## 9. Fora do escopo
 
