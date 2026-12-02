@@ -844,7 +844,7 @@ def curva(
 
     erro: column with the half-width of the error interval around `y`
         (e.g. 2 standard errors), already computed by the caller.
-    estilo_erro: "barras" (one thin vertical bar per point) or "faixa"
+    estilo_erro: "barras" (one thin vertical bar with caps per point) or "faixa"
         (shaded band along the line).
     escala_x: "linear" or "log". With "log" the axis uses base `base_log`
         and the ticks show real values: 1/4, 1/2, 1, 2, 4 for base 2 (base
@@ -891,6 +891,13 @@ def curva(
     ordem_desenho = sorted(grupos, key=lambda g: g == destaque) if destaque else grupos
     finais = []
 
+    # Layers shared by all groups: bands < lines < markers < error bars.
+    # Error bars go on top: short bars (about one marker wide) would
+    # otherwise be hidden by the marker and split by its background-colored
+    # edge, and other groups' lines would cut them, so they read as dashes.
+    # The highlighted group gets a small offset inside each layer.
+    z_faixa, z_linha, z_marcador, z_barra = 1.5, 2, 2.5, 3
+
     for g in ordem_desenho:
         sub = dados if g is None else dados[dados[grupo] == g]
         if sub.empty:
@@ -899,7 +906,7 @@ def curva(
         rotulo = None if g is None else _rotulo(g, rotulos)
         em_destaque = destaque is not None and g == destaque
         largura = 2.6 if em_destaque else 2
-        z = 3 if em_destaque else 2
+        dz = 0.1 if em_destaque else 0
         xs = sub[x].to_numpy(dtype=float)
         ys = sub[y].to_numpy(dtype=float)
 
@@ -907,26 +914,31 @@ def curva(
             meia = sub[erro].to_numpy(dtype=float)
             if estilo_erro == "faixa":
                 ax.fill_between(
-                    xs, ys - meia, ys + meia, color=cor, alpha=0.15, linewidth=0, zorder=z - 0.5
+                    xs, ys - meia, ys + meia, color=cor, alpha=0.15, linewidth=0,
+                    zorder=z_faixa + dz,
                 )
             else:
                 ax.errorbar(
                     xs, ys, yerr=meia, fmt="none", ecolor=cor,
-                    elinewidth=1.2, capsize=0, zorder=z - 0.5,
+                    elinewidth=1.2, capsize=3, capthick=1.2, zorder=z_barra + dz,
                 )
 
-        ax.plot(
-            xs,
-            ys,
-            color=cor,
-            linewidth=largura,
+        estilo_marcador = dict(
             marker="o" if marcadores else None,
             markersize=6,
             markeredgecolor=CORES["fundo"],
             markeredgewidth=1.5,
-            linestyle=_estilo(g),
-            label=rotulo,
-            zorder=z,
+        )
+        ax.plot(
+            xs, ys, color=cor, linewidth=largura, linestyle=_estilo(g),
+            zorder=z_linha + dz,
+        )
+        if marcadores:
+            ax.plot(xs, ys, color=cor, linestyle="none", zorder=z_marcador + dz, **estilo_marcador)
+        # Legend proxy: one sample with this group's line and marker.
+        ax.plot(
+            [], [], color=cor, linewidth=largura, linestyle=_estilo(g), label=rotulo,
+            **estilo_marcador,
         )
         finais.append((xs[-1], ys[-1], rotulo))
 
