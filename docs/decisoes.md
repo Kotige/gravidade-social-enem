@@ -2,19 +2,20 @@
 
 Decisões de projeto do Gravidade Social, em ordem cronológica. Cada decisão traz o contexto, a escolha e as consequências.
 
-| Nº   | Data       | Decisão                                               | Status |
-| ---- | ---------- | ----------------------------------------------------- | ------ |
-| D001 | 2026-11-18 | Convenção de nomes das variáveis                      | Aceita |
-| D002 | 2026-11-18 | Escopo da análise por período                         | Aceita |
-| D003 | 2026-11-18 | Renomeação e filtro de MG na ingestão                 | Aceita |
-| D004 | 2026-11-19 | Escolas mascaradas e recorte das análises por escola  | Aceita |
-| D005 | 2026-11-20 | Tratamento de nulos e não resposta                    | Aceita |
-| D006 | 2026-11-20 | Recodificação das variáveis socioeconômicas e da rede | Aceita |
-| D007 | 2026-11-20 | Recorte de UF e regras de presença                    | Aceita |
-| D008 | 2026-11-24 | Cartões-resposta em branco (nota zero)                | Aceita |
-| D009 | 2026-12-02 | Rede e localização na Q3                              | Aceita |
-| D010 | 2026-12-02 | Forma da renda per capita nos modelos da Q3           | Aceita |
-| D011 | 2026-12-02 | Escolaridade dos pais na análise de dominância da Q3  | Aceita |
+| Nº   | Data       | Decisão                                                          | Status |
+| ---- | ---------- | ---------------------------------------------------------------- | ------ |
+| D001 | 2026-11-18 | Convenção de nomes das variáveis                                 | Aceita |
+| D002 | 2026-11-18 | Escopo da análise por período                                    | Aceita |
+| D003 | 2026-11-18 | Renomeação e filtro de MG na ingestão                            | Aceita |
+| D004 | 2026-11-19 | Escolas mascaradas e recorte das análises por escola             | Aceita |
+| D005 | 2026-11-20 | Tratamento de nulos e não resposta                               | Aceita |
+| D006 | 2026-11-20 | Recodificação das variáveis socioeconômicas e da rede            | Aceita |
+| D007 | 2026-11-20 | Recorte de UF e regras de presença                               | Aceita |
+| D008 | 2026-11-24 | Cartões-resposta em branco (nota zero)                           | Aceita |
+| D009 | 2026-12-02 | Rede e localização na Q3                                         | Aceita |
+| D010 | 2026-12-02 | Forma da renda per capita nos modelos da Q3                      | Aceita |
+| D011 | 2026-12-02 | Escolaridade dos pais na análise de dominância da Q3             | Aceita |
+| D012 | 2026-12-03 | Município e perfil na análise "acima ou abaixo do esperado" (Q2) | Aceita |
 
 ## D001 — Convenção de nomes das variáveis
 
@@ -506,3 +507,31 @@ Manter a escolaridade máxima dos pais: descartada porque a comparação com a o
 ### Consequências
 
 Escolaridade e ocupação dos pais ficam praticamente empatadas (cerca de 20% cada), e a ordem entre elas depende da especificação; o texto trata as duas como equivalentes. A renda (30% a 33%) e o tipo de escola (25% a 26%) mantêm as duas primeiras posições em todas as especificações testadas.
+
+## D012 — Município e perfil na análise "acima ou abaixo do esperado" (Q2)
+
+**Data:** 2026-12-03
+
+**Status:** Aceita
+
+### Contexto
+
+A segunda parte da Q2 compara a nota média dos alunos de cada município com a nota esperada pelo perfil desses alunos (2020–2023, `fct_individual`). Há duas formas de atribuir um município ao aluno: o da escola, que só existe para quem informou a escola (61% a 69% dos alunos, um grupo mais rico e mais privado, D009), e o da prova, que existe para todos. Entre os alunos com escola informada, só 79% a 81% fazem a prova no município onde estudam: municípios sem local de prova têm seus alunos atribuídos aos polos vizinhos. Em Juiz de Fora, de 6% a 8% dos alunos que fazem a prova na cidade estudam em outro município.
+
+### Decisão
+
+- O município do aluno é o da escola; a comparação entre municípios usa os alunos com escola informada.
+- A nota esperada vem de modelos ajustados com todos os alunos (com e sem escola informada), ano a ano, sem a região.
+- Modelo principal (A): perfil familiar — renda (D010), escolaridade e ocupação do pai e da mãe (D011). Modelo de comparação (B): o mesmo mais o tipo de escola declarado.
+- O resíduo (nota observada − nota esperada) é agregado por município da escola.
+
+### Alternativas consideradas
+
+- Município da prova: cobre todos os alunos, mas atribui aos polos os alunos dos municípios sem local de prova; usado só como verificação de robustez.
+- Só o modelo B: desconta a escola privada e esconderia a parte da diferença que vem das escolas do município.
+
+### Consequências
+
+A comparação vale para os alunos com escola informada. Como o modelo desconta o perfil observado, a seleção de quem informa a escola pesa menos do que numa média simples, mas a seleção por características não medidas permanece. A diferença entre os resíduos dos modelos A e B indica quanto da posição de um município vem do tipo de escola dos seus alunos.
+
+Os alunos com escola informada tiram, em média, de 3,5 a 8,4 pontos acima do esperado pelo perfil familiar (modelo A), e os sem escola informada, de 8 a 13 pontos abaixo: há seleção por características não medidas. Por isso, os resíduos são centralizados, ano a ano, na média dos alunos com escola informada; "acima do esperado" significa acima do aluno típico com escola informada e o mesmo perfil.
