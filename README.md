@@ -230,6 +230,11 @@ varia entre os municípios mineiros, com destaque para Juiz de Fora
 - **Juiz de Fora** fica cerca de 20 pontos acima da média de MG em todos os
   anos, mas só 5 a 9 pontos acima das cidades do mesmo porte.
 
+- **Descontado o perfil dos alunos, a maior parte das diferenças some.** A
+  fração de municípios fora da faixa esperada pelo acaso cai de cerca de 26%
+  para 10%. Juiz de Fora fica no esperado para o perfil e a rede dos seus
+  alunos ([notebook](notebooks/02b_q2_acima_do_esperado.ipynb)).
+
 Como na Q1, são associações: tamanho e região se misturam com o perfil dos
 alunos. Saber se um município está acima ou abaixo do esperado para esse
 perfil é uma pergunta da etapa de modelagem.
